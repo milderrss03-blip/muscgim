@@ -1,0 +1,29 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user demographic and fitness goal information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique Firebase Auth UID." },
+        "email": { "type": "string", "format": "email", "description": "User's email address." },
+        "name": { "type": "string", "description": "User's full name." },
+        "plan": { "type": "string", "enum": ["basic", "premium"], "description": "User's subscription plan." },
+        "currentWeek": { "type": "number", "description": "Current week of training." },
+        "workoutRoutine": { "type": "array", "description": "The user's weekly workout routine." },
+        "onboarded": { "type": "boolean", "description": "Whether the user has completed onboarding." },
+        "stats": { "type": "object", "description": "User's fitness statistics." },
+        "settings": { "type": "object", "description": "User's application settings." },
+        "dailyStats": { "type": "object", "description": "User's daily health stats." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the profile was created." }
+      },
+      "required": ["uid", "email", "onboarded", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Collection of user profile documents."
+    }
+  }
+}

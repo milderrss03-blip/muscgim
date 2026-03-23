@@ -1,0 +1,100 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required) - The unique Firebase Auth UID.
+    //   - email: string (required, email format) - User's email address.
+    //   - name: string (optional) - User's full name.
+    //   - plan: string (optional, enum: ["basic", "premium"]) - User's subscription plan.
+    //   - currentWeek: number (optional) - Current week of training.
+    //   - workoutRoutine: list (optional) - The user's weekly workout routine.
+    //   - onboarded: boolean (required) - Whether the user has completed onboarding.
+    //   - stats: map (optional) - User's fitness statistics.
+    //   - settings: map (optional) - User's application settings.
+    //   - dailyStats: map (optional) - User's daily health stats.
+    //   - createdAt: string (required, date-time format) - When the profile was created.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "mil0803r@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'name', 'plan', 'currentWeek', 'workoutRoutine', 'onboarded', 'stats', 'settings', 'dailyStats', 'createdAt', 'role']) &&
+             hasRequiredFields(['uid', 'email', 'onboarded', 'createdAt']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             isValidDateString(data.createdAt) &&
+             data.onboarded is bool &&
+             (!('name' in data) || (data.name is string && data.name.size() < 100)) &&
+             (!('plan' in data) || (data.plan in ['basic', 'premium'])) &&
+             (!('currentWeek' in data) || (data.currentWeek is number)) &&
+             (!('workoutRoutine' in data) || (data.workoutRoutine is list)) &&
+             (!('stats' in data) || (data.stats is map)) &&
+             (!('settings' in data) || (data.settings is map)) &&
+             (!('dailyStats' in data) || (data.dailyStats is map)) &&
+             (!('role' in data) || (data.role == 'user' || isAdmin()));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow update: if (isOwner(userId) && isValidUserProfile(request.resource.data) && 
+                       (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid) &&
+                       (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+                       (!('role' in resource.data) || request.resource.data.role == resource.data.role || isAdmin())) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
